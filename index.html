@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Strickrechner</title>
+  <meta name="theme-color" content="#faf6f1" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1c1917" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Strickrechner">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="symbole/symbol-180.png">
+  <link rel="icon" type="image/png" href="symbole/symbol-192.png">
+  <link rel="stylesheet" href="stil.css">
+</head>
+<body>
+  <button type="button" id="neu" class="knopf neu" hidden>Eine neue Fassung ist da. Tippe hier, um sie zu laden.</button>
+  <div id="app"></div>
+  <nav class="leiste" id="leiste" hidden>
+    <button type="button" id="zurueck">‹ Alle Rechner</button>
+  </nav>
+  <noscript><p style="padding:16px">Der Strickrechner braucht JavaScript. Bitte in den Einstellungen von Safari einschalten.</p></noscript>
+  <script src="rechnen.js"></script>
+  <script src="speicher.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

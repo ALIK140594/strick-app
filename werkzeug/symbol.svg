@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="grund" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#b44a6c"/>
+      <stop offset="1" stop-color="#8a2b4b"/>
+    </linearGradient>
+    <clipPath id="knaeuel"><circle cx="236" cy="286" r="142"/></clipPath>
+  </defs>
+  <rect width="512" height="512" fill="url(#grund)"/>
+  <!-- Stricknadeln hinter dem Knaeuel -->
+  <g stroke-linecap="round">
+    <line x1="120" y1="112" x2="430" y2="438" stroke="#f0cf8c" stroke-width="20"/>
+    <line x1="392" y1="96" x2="96" y2="430" stroke="#f0cf8c" stroke-width="20"/>
+  </g>
+  <circle cx="114" cy="106" r="22" fill="#f0cf8c"/>
+  <circle cx="398" cy="90" r="22" fill="#f0cf8c"/>
+  <!-- Knaeuel -->
+  <circle cx="236" cy="286" r="142" fill="#fbeef2"/>
+  <g clip-path="url(#knaeuel)" fill="none" stroke="#c46a88" stroke-width="11" stroke-linecap="round">
+    <path d="M110 200 C 190 250, 290 250, 372 200"/>
+    <path d="M100 250 C 190 305, 290 305, 380 250"/>
+    <path d="M100 304 C 190 360, 290 360, 380 304"/>
+    <path d="M110 358 C 190 412, 290 412, 372 358"/>
+    <path d="M170 150 C 120 240, 140 360, 210 430"/>
+    <path d="M300 150 C 350 240, 330 360, 262 430"/>
+  </g>
+  <circle cx="236" cy="286" r="142" fill="none" stroke="#c46a88" stroke-width="6"/>
+  <!-- Fadenende -->
+  <path d="M352 370 C 400 410, 430 380, 452 420 S 470 470, 430 480" fill="none" stroke="#fbeef2" stroke-width="11" stroke-linecap="round"/>
+</svg>
