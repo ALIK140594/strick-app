@@ -403,8 +403,120 @@
       lang: { abstand: b, mal: malB },
       genutzt: genutzt,
       rest: R - genutzt,
+      // Dieselbe Strecke mit nur einem Abstand: alle n Zu- oder Abnahmen im
+      // kleineren Abstand, die uebrigen Reihen bleiben am Ende glatt.
+      einheitlich: { abstand: a, mal: n, genutzt: n * a, rest: R - n * a },
       ergebnis: ziel
     };
+  }
+
+  // ------------------------------------------------------------ D Garn
+
+  // Lauflaenge in Metern je Gramm aus "so viele Meter auf so viele Gramm".
+  function meterJeGramm(meter, gramm) {
+    if (!(meter > 0 && gramm > 0)) return null;
+    return meter / gramm;
+  }
+
+  // F11: Lauflaenge umrechnen.
+  // e: { laenge, lEinheit: 'm'|'yd', gewicht, gEinheit: 'g'|'oz' }
+  function lauflaengeUmrechnen(e) {
+    if (!(e.laenge > 0 && e.gewicht > 0)) return null;
+    var meter = e.lEinheit === 'yd' ? e.laenge * YARD_M : e.laenge;
+    var gramm = e.gEinheit === 'oz' ? e.gewicht * UNZE_G : e.gewicht;
+    var mJeG = meter / gramm;
+    return {
+      mJeG: mJeG,
+      m50: mJeG * 50,
+      m100: mJeG * 100,
+      yd50: mJeG * 50 / YARD_M,
+      yd100: mJeG * 100 / YARD_M,
+      ydJeUnze: mJeG * UNZE_G / YARD_M
+    };
+  }
+
+  // F13: Garn ersetzen. Alle Laengen in Metern, Gewichte in Gramm.
+  // e: { knaeuel, meterJeKnaeuel, gewichtJeKnaeuel }  Garn der Anleitung
+  //    oder { gesamtMeter } statt Knaeuel und Laenge je Knaeuel,
+  //    { ersatzMeter, ersatzGewicht }  je Knaeuel des eigenen Garns.
+  // Die Knaeuel werden aufgerundet (Lion Brand: "do not round down").
+  function garnErsetzen(e) {
+    var gesamt = null;
+    if (e.gesamtMeter > 0) gesamt = e.gesamtMeter;
+    else if (e.knaeuel > 0 && e.meterJeKnaeuel > 0) gesamt = e.knaeuel * e.meterJeKnaeuel;
+    if (!(gesamt > 0 && e.ersatzMeter > 0)) return null;
+    var roh = gesamt / e.ersatzMeter;
+    var zahl = aufrunden(roh);
+    var erg = {
+      gesamtMeter: gesamt,
+      roh: roh,
+      knaeuel: zahl,
+      meter: zahl * e.ersatzMeter,
+      gramm: e.ersatzGewicht > 0 ? zahl * e.ersatzGewicht : null,
+      l100Anleitung: null,
+      l100Ersatz: e.ersatzGewicht > 0 ? e.ersatzMeter / e.ersatzGewicht * 100 : null,
+      unterschiedProzent: null
+    };
+    if (!(e.gesamtMeter > 0) && e.meterJeKnaeuel > 0 && e.gewichtJeKnaeuel > 0) {
+      erg.l100Anleitung = e.meterJeKnaeuel / e.gewichtJeKnaeuel * 100;
+    }
+    if (erg.l100Anleitung !== null && erg.l100Ersatz !== null) {
+      erg.unterschiedProzent = (erg.l100Ersatz - erg.l100Anleitung) / erg.l100Anleitung * 100;
+    }
+    return erg;
+  }
+
+  // F14: mehrere Faeden zusammen verstricken.
+  // lauflaengen: Liste in Metern je Gramm (oder alle in derselben Einheit).
+  // Gemeinsame Lauflaenge = 1 / (1/L1 + 1/L2 + ...).
+  function faedenZusammen(lauflaengen) {
+    var summe = 0, anzahl = 0;
+    for (var i = 0; i < lauflaengen.length; i++) {
+      if (!(lauflaengen[i] > 0)) continue;
+      summe += 1 / lauflaengen[i];
+      anzahl++;
+    }
+    if (anzahl < 2) return null;
+    return 1 / summe;
+  }
+
+  // F15: Wie viele Meter hat der Rest?
+  function restMeter(gramm, mJeG) {
+    if (!(gramm > 0 && mJeG > 0)) return null;
+    return gramm * mJeG;
+  }
+
+  // F15: Fuer wie viele Reihen reicht der Rest?
+  // e: { vorher, nachher, reihen }: Gewicht des Knaeuels vor und nach
+  // `reihen` gestrickten Reihen. Der Rest ist das Gewicht nachher.
+  // Ergebnis: { jeReihe, roh, reihen } oder { fehler: 'nichtLeichter' }.
+  function reihenAusRest(e) {
+    if (typeof e.nachher !== 'number') return null;
+    if (!(e.vorher > 0 && e.nachher >= 0 && e.reihen >= 1)) return null;
+    // Die Differenz der beiden getippten Gewichte wird geglaettet, bevor
+    // durch sie geteilt wird: 64,2 - 64,1 ergibt als Gleitkommazahl
+    // 0,10000000000000853, und bei grossen Ergebnissen kippt die Reihenzahl
+    // sonst um 1 (Fund der Zweitpruefung in Chat 2).
+    var verbraucht = glaetten(e.vorher - e.nachher);
+    if (!(verbraucht > 0)) return { fehler: 'nichtLeichter' };
+    var roh = e.nachher * e.reihen / verbraucht;
+    return { jeReihe: verbraucht / e.reihen, roh: roh, reihen: abrunden(roh) };
+  }
+
+  // F16: Garnbedarf fuer eine Flaeche aus einem gewogenen Probestueck.
+  // e: { probeGewicht, probeBreite, probeHoehe, breite, laenge,
+  //      mJeG (wahlweise), gewichtJeKnaeuel (wahlweise) }
+  function garnbedarfFlaeche(e) {
+    if (!(e.probeGewicht > 0 && e.probeBreite > 0 && e.probeHoehe > 0 && e.breite > 0 && e.laenge > 0)) return null;
+    var gJeCm2 = e.probeGewicht / (e.probeBreite * e.probeHoehe);
+    var gramm = e.breite * e.laenge * gJeCm2;
+    var erg = { gJeCm2: gJeCm2, gramm: gramm, meter: null, knaeuelRoh: null, knaeuel: null };
+    if (e.mJeG > 0) erg.meter = gramm * e.mJeG;
+    if (e.gewichtJeKnaeuel > 0) {
+      erg.knaeuelRoh = gramm / e.gewichtJeKnaeuel;
+      erg.knaeuel = aufrunden(erg.knaeuelRoh);
+    }
+    return erg;
   }
 
   // ------------------------------------------------------- E Einheiten
@@ -470,6 +582,13 @@
     maschenWort: maschenWort,
     reihenAusCm: reihenAusCm,
     ueberLaengeVerteilen: ueberLaengeVerteilen,
+    meterJeGramm: meterJeGramm,
+    lauflaengeUmrechnen: lauflaengeUmrechnen,
+    garnErsetzen: garnErsetzen,
+    faedenZusammen: faedenZusammen,
+    restMeter: restMeter,
+    reihenAusRest: reihenAusRest,
+    garnbedarfFlaeche: garnbedarfFlaeche,
     zollInCm: zollInCm,
     cmInZoll: cmInZoll,
     zollInAchteln: zollInAchteln,

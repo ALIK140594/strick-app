@@ -6,10 +6,11 @@
 (function () {
   'use strict';
 
-  var FASSUNG = '1.0';
+  var FASSUNG = '1.1';
 
   var R = window.Rechnen;
   var S = window.Speicher;
+  var T = window.Tabellen;
   var z = R.zahlZeigen;
 
   var daten = S.laden();
@@ -54,7 +55,7 @@
   }
 
   // Eingabefeld, gebunden an ziel[schluessel] (gespeicherter Text).
-  // opt: { ganz: nur ganze Zahlen, text: freier Text }
+  // opt: { ganz: nur ganze Zahlen, text: freier Text, klein: Text ohne Grossbuchstaben }
   function eingabe(ziel, schluessel, bez, opt, beiAenderung) {
     opt = opt || {};
     var input = el('input', {
@@ -66,7 +67,7 @@
       enterkeyhint: 'done'
     });
     if (opt.ganz) input.setAttribute('pattern', '[0-9]*');
-    if (opt.text) input.setAttribute('autocapitalize', 'characters');
+    if (opt.text) input.setAttribute('autocapitalize', opt.klein ? 'none' : 'characters');
     input.value = ziel[schluessel] || '';
     function pruefen() {
       var v = input.value.trim();
@@ -153,6 +154,15 @@
   };
   Seite.prototype.ergebnis = function (fn) {
     return this.anzeige(fn, 'karte ergebnis');
+  };
+
+  // Lauflaenge, wie sie auf der Banderole steht: so viele Meter auf so
+  // viele Gramm. Felder k + 'M' und k + 'G'.
+  Seite.prototype.lauf = function (k) {
+    return this.paar(this.feld(k + 'M', 'Meter'), this.feld(k + 'G', 'auf Gramm'));
+  };
+  Seite.prototype.mJeG = function (k) {
+    return R.meterJeGramm(this.zahl(k + 'M'), this.zahl(k + 'G'));
   };
 
   // Die eigene Maschenprobe: gilt in allen Rechnern (Entscheidung E7).
@@ -560,6 +570,11 @@
         h += '<div class="klein">Die letzte ' + (e.art === 'zu' ? 'Zunahme' : 'Abnahme') + ' liegt in ' + wort + ' ' + e.genutzt +
           ' von ' + R0 + '. Soll danach noch ein Stück ohne ' + (e.art === 'zu' ? 'Zunahmen' : 'Abnahmen') +
           ' folgen, gib ' + (w.einheit === 'cm' ? 'eine kürzere Länge' : 'weniger ' + (r ? 'Runden' : 'Reihen')) + ' ein.</div>';
+        if (e.kurz.mal > 0 && e.lang.mal > 0) {
+          h += '<div class="oder"><div class="mittel">Oder mit nur einem Abstand:</div><ul class="abstaende">' +
+            '<li>' + e.einheitlich.mal + '-mal ' + abstand(e.einheitlich.abstand) + '</li>' +
+            '<li class="rest">danach ' + reihen(e.einheitlich.rest, r) + ' ohne ' + (e.art === 'zu' ? 'Zunahme' : 'Abnahme') + '</li></ul></div>';
+        }
         if (!r) h += '<div class="klein">Die Abstände sind gerade Zahlen. So liegen alle ' + (e.art === 'zu' ? 'Zunahmen' : 'Abnahmen') + ' auf derselben Seite.</div>';
         h += '<div class="mittel">Am Ende: <b>' + maschen(e.ergebnis) + '</b> nach ' + reihen(R0, r) + '.</div>';
         return h;
@@ -651,10 +666,388 @@
     }
   };
 
+  // --------------------------------------------- Nadeln, Garn, Begriffe
+
+  function meterText(x) { return z(x, 1) + ' m'; }
+  function grammText(x) { return z(x, 1) + ' g'; }
+  // "aufgerundet" oder "abgerundet" nur nennen, wenn wirklich gerundet
+  // wurde. Der genaue Wert bekommt so viele Nachkommastellen, dass er nicht
+  // wie eine ganze Zahl aussieht (3,003 statt 3).
+  function gerundetText(roh, zahl, wie) {
+    var g = R.glaetten(roh);
+    if (g === zahl) return 'Das geht genau auf.';
+    var text = z(g, 2);
+    for (var stellen = 3; stellen <= 6 && text.indexOf(',') < 0; stellen++) text = z(g, stellen);
+    if (text.indexOf(',') < 0) text = (g > Number(text) ? 'knapp über ' : 'knapp unter ') + text;
+    return 'Genau gerechnet ' + text + ', ' + wie + '.';
+  }
+
+  // Zeile "Garnstaerke nach der Lauflaenge" fuer eine Lauflaenge in m je g.
+  function staerkeZeile(mJeG) {
+    var e = T.garnstaerkeSuchen(mJeG);
+    if (!e) return '';
+    var text;
+    if (e.treffer.length === 1) text = esc(e.treffer[0].kurz);
+    else if (e.treffer.length > 1) text = 'an der Grenze zwischen ' + e.treffer.map(function (k) { return esc(k.kurz); }).join(' und ');
+    else text = 'zwischen ' + e.zwischen.filter(Boolean).map(function (k) { return esc(k.kurz); }).join(' und ');
+    return '<div class="klein">Garnstärke nach der Lauflänge (Richtwert): ' + text + '</div>';
+  }
+
+  // F9
+  RECHNER['nadeln'] = {
+    titel: 'Nadelstärken',
+    text: 'Millimeter, US-Größen und alte britische Größen',
+    bauen: function (s, m) {
+      var BEZ = { mm: 'Stärke in Millimetern', us: 'US-Größe', uk: 'Alte britische Größe' };
+      m.appendChild(karte(null, null, [
+        s.wahl('system', [['us', 'US'], ['mm', 'Millimeter'], ['uk', 'UK alt']], 'us'),
+        s.bezeichnung(s.feld('groesse', BEZ.us), function (w) { return BEZ[w.system] || BEZ.us; }),
+        s.wenn(el('p', { klasse: 'klein', text: 'Für 10½ tippst du 10,5.' }), function (w) { return w.system === 'us'; })
+      ]));
+      function suchen(w) { return T.nadelSuchen(w.system, w.groesse); }
+      // US-Groesse, die nur manche Hersteller oder Haendler (Anbieter) benutzen
+      function usAuchText(zl) { return 'US ' + zl.usAuch + ' bei manchen Anbietern'; }
+      function nadelText(zl) {
+        var teile = [z(zl.mm, 3) + ' mm'];
+        if (zl.us) teile.push('US ' + zl.us);
+        else if (zl.usAuch) teile.push(usAuchText(zl));
+        if (zl.uk) teile.push('UK alt ' + zl.uk);
+        return teile.join(' · ');
+      }
+      m.appendChild(s.ergebnis(function (w) {
+        var e = suchen(w);
+        if (!e) return '';
+        if (!e.treffer.length) {
+          if (w.system !== 'mm') return leer('Diese Größe steht nicht in der Tabelle.');
+          var nah = [e.darunter, e.darueber].filter(Boolean).map(function (zl) { return esc(nadelText(zl)); });
+          return leer('Diese Stärke steht nicht in der Tabelle.') +
+            (nah.length ? '<div class="klein">' + (nah.length > 1 ? 'Die nächsten: ' : 'Die nächste: ') + nah.join(' und ') + '</div>' : '');
+        }
+        var h = e.treffer.map(function (zl) {
+          return '<div class="block"><div class="gross">' + z(zl.mm, 3) + ' mm</div>' +
+            '<div class="mittel">' + (zl.us ? 'US ' + esc(zl.us) : (zl.usAuch ? esc(usAuchText(zl)) : 'keine US-Größe')) + ' · ' +
+            (zl.uk ? 'UK alt ' + esc(zl.uk) : 'keine alte UK-Größe') + '</div>' +
+            (zl.hinweis ? '<div class="klein">' + esc(zl.hinweis) + '</div>' : '') + '</div>';
+        }).join('');
+        if (e.treffer.length > 1) {
+          h += '<div class="klein">Zu dieser Größe gibt es mehrere Stärken. Steht in der Anleitung auch die Millimeterangabe, gilt die.</div>';
+        }
+        return h;
+      }));
+      m.appendChild(s.anzeige(function (w) {
+        var e = suchen(w), treffer = e ? e.treffer : [];
+        return '<h2>Alle Nadelstärken</h2><table class="tabelle"><thead><tr><th>mm</th><th>US</th><th>UK alt</th></tr></thead><tbody>' +
+          T.NADELN.map(function (zl) {
+            return '<tr' + (treffer.indexOf(zl) >= 0 ? ' class="treffer"' : '') + '><td>' + z(zl.mm, 3) + '</td><td>' +
+              (zl.us ? esc(zl.us) : (zl.usAuch ? '(' + esc(zl.usAuch) + ')' : '–')) + '</td><td>' + (zl.uk ? esc(zl.uk) : '–') + '</td></tr>';
+          }).join('') + '</tbody></table>' +
+          '<p class="klein">In Klammern: US-Größen, die nur manche Hersteller oder Händler so nennen.</p>' +
+          '<p class="klein">Quelle: Craft Yarn Council, www.YarnStandards.com. Alte britische Größen und die Größen in Klammern nach britischen Händlertabellen.</p>';
+      }, 'karte'));
+    }
+  };
+
+  // F10
+  RECHNER['rundnadeln'] = {
+    titel: 'Rundnadeln',
+    text: 'Längen in cm und Zoll, und welche Länge passt',
+    bauen: function (s, m) {
+      function laengeText(zl) { return zl.cm + ' cm (' + zl.zoll + ' Zoll)'; }
+      m.appendChild(karte('Länge umrechnen', null, [
+        s.wahl('richtung', [['zoll', 'Zoll in cm'], ['cm', 'cm in Zoll']], 'zoll'),
+        s.bezeichnung(s.feld('laenge', 'Länge in Zoll'), function (w) { return w.richtung === 'cm' ? 'Länge in cm' : 'Länge in Zoll'; }),
+        s.anzeige(function (w) {
+          var v = s.zahl('laenge');
+          if (!(v > 0)) return '';
+          var vonZoll = w.richtung !== 'cm';
+          var e = T.rundnadelSuchen(v, vonZoll ? 'zoll' : 'cm');
+          var genau = vonZoll ? z(R.zollInCm(v), 1) + ' cm' : z(R.cmInZoll(v), 1) + ' Zoll';
+          if (e.treffer) {
+            return '<div class="gross">' + (vonZoll ? e.treffer.cm + ' cm' : e.treffer.zoll + ' Zoll') + '</div>' +
+              '<div class="klein">Unter dieser Angabe wird die Länge verkauft. Genau gerechnet: ' + genau + '.</div>';
+          }
+          var nah = [e.darunter, e.darueber].filter(Boolean).map(laengeText);
+          return '<div class="gross">' + genau + '</div>' +
+            '<div class="klein">Diese Länge steht nicht in der Tabelle unten. ' +
+            (nah.length > 1 ? 'Die nächsten dort: ' : 'Die nächste dort: ') + nah.join(' und ') + '.</div>';
+        })
+      ]));
+      m.appendChild(s.probe());
+      m.appendChild(karte('Welche Länge passt in Runden?', 'Die Nadel darf nicht länger sein als der Umfang deines Strickstücks.', [
+        s.feld('maschen', 'Maschen auf der Nadel', { ganz: true }),
+        s.anzeige(function () {
+          var ma = s.ganz('maschen');
+          if (!(ma > 0)) return '';
+          var p = s.probeWerte();
+          if (!p.m10) return leer(FEHLT_PROBE);
+          var umfang = R.maschenInMass({ m10: p.m10, maschen: ma }).breite;
+          var zl = T.rundnadelHoechstens(umfang);
+          var h = '<div class="klein">' + maschen(ma) + ' sind bei deiner Maschenprobe ' + cm(umfang) + ' Umfang.</div>';
+          if (zl) return h + '<div class="gross">höchstens ' + zl.cm + ' cm</div><div class="klein">' + zl.zoll + ' Zoll</div>';
+          return h + warnung('Dafür ist auch die kürzeste Rundnadel der Tabelle (' + T.RUNDNADELN[0].cm + ' cm) zu lang. ' +
+            'So kleine Runden strickst du mit einem Nadelspiel oder mit einer langen Rundnadel als Magic Loop.');
+        })
+      ]));
+      m.appendChild(s.anzeige(function () {
+        return '<h2>Übliche Längen</h2><table class="tabelle lang"><thead><tr><th>cm</th><th>Zoll</th><th>oft für</th></tr></thead><tbody>' +
+          T.RUNDNADELN.map(function (zl) {
+            return '<tr><td>' + zl.cm + '</td><td>' + zl.zoll + '</td><td>' + esc(zl.wofuer) + '</td></tr>';
+          }).join('') + '</tbody></table>' +
+          '<p class="klein">Gemessen wird von Spitze zu Spitze.</p>';
+      }, 'karte'));
+    }
+  };
+
+  // F12
+  RECHNER['garnstaerke'] = {
+    titel: 'Garnstärken',
+    text: 'Lace, Fingering, DK, Worsted: welche Lauflänge ist das?',
+    bauen: function (s, m) {
+      m.appendChild(karte('Lauflänge laut Banderole', 'zum Beispiel 125 Meter auf 50 Gramm', [s.lauf('l')]));
+      function suchen() { return T.garnstaerkeSuchen(s.mJeG('l')); }
+      m.appendChild(s.ergebnis(function () {
+        var e = suchen();
+        if (!e) return '';
+        var h;
+        if (e.treffer.length === 1) {
+          var k = e.treffer[0];
+          h = '<div class="gross">' + esc(k.kurz) + '</div><div class="mittel">Klasse ' + k.nr + ' · ' + esc(k.name) + '</div>' +
+            '<div class="klein">Namen: ' + esc(k.us) + (k.uk ? ' · britisch: ' + esc(k.uk) : '') + '</div>' +
+            (k.hinweis ? '<div class="klein">' + esc(k.hinweis) + '</div>' : '');
+        } else if (e.treffer.length > 1) {
+          h = '<div class="gross">' + e.treffer.map(function (k) { return esc(k.kurz); }).join(' oder ') + '</div>' +
+            '<div class="mittel">genau auf der Grenze</div>';
+        } else {
+          h = '<div class="gross">zwischen ' + e.zwischen.filter(Boolean).map(function (k) { return esc(k.kurz); }).join(' und ') + '</div>' +
+            '<div class="mittel">Für diese Lauflänge nennt die Tabelle keine Klasse.</div>';
+        }
+        h += '<div class="klein">' + meterText(e.m50 * 2) + ' auf 100 g · ' + meterText(e.m50) + ' auf 50 g</div>';
+        h += '<div class="klein">Richtwert nach der Lauflänge. Bei Baumwolle und Seide passt er schlechter, weil sie schwerer sind.</div>';
+        return h;
+      }));
+      m.appendChild(s.anzeige(function () {
+        var e = suchen(), treffer = e ? e.treffer : [];
+        return '<h2>Alle Garnstärken</h2>' + T.GARNSTAERKEN.map(function (k) {
+          return '<div class="klasse' + (treffer.indexOf(k) >= 0 ? ' treffer' : '') + '">' +
+            '<div class="klasse-kopf"><b>' + esc(k.kurz) + '</b> · Klasse ' + k.nr + (k.kurz === k.name ? '' : ' ' + esc(k.name)) + '</div>' +
+            '<div class="klein">Namen: ' + esc(k.us) + (k.uk ? ' · britisch: ' + esc(k.uk) : '') + '</div>' +
+            '<div class="klein">Lauflänge: ' + T.lauflaengeText(k, 100) + ' auf 100 g (' + T.lauflaengeText(k, 50) + ' auf 50 g)</div>' +
+            '<div class="klein">' + esc(k.maschen) + ' Maschen auf 4 Zoll · Nadel ' + esc(k.nadelMm) + ' mm (US ' + esc(k.nadelUs) + ')</div>' +
+            (k.hinweis ? '<div class="klein">' + esc(k.hinweis) + '</div>' : '') +
+            '</div>';
+        }).join('') +
+          '<p class="klein">Lauflänge, Maschenzahl und Nadel sind Richtwerte, keine Norm. Auf der Banderole steht, was der Hersteller empfiehlt.</p>' +
+          '<p class="klein">Quelle: Craft Yarn Council, www.YarnStandards.com. Lauflängen und britische Namen nach WEBS (yarn.com).</p>';
+      }, 'karte'));
+    }
+  };
+
+  // F11
+  RECHNER['lauflaenge'] = {
+    titel: 'Lauflänge umrechnen',
+    text: 'Yards und Unzen in Meter auf 50 g und 100 g',
+    bauen: function (s, m) {
+      m.appendChild(karte('So steht es in der Anleitung', 'zum Beispiel 220 Yards auf 100 Gramm', [
+        s.wahl('lEinheit', [['yd', 'Yards'], ['m', 'Meter']], 'yd'),
+        s.bezeichnung(s.feld('laenge', 'Yards'), function (w) { return w.lEinheit === 'm' ? 'Meter' : 'Yards'; }),
+        s.wahl('gEinheit', [['g', 'Gramm'], ['oz', 'Unzen']], 'g'),
+        s.bezeichnung(s.feld('gewicht', 'auf Gramm'), function (w) { return w.gEinheit === 'oz' ? 'auf Unzen' : 'auf Gramm'; })
+      ]));
+      m.appendChild(s.ergebnis(function (w) {
+        var e = R.lauflaengeUmrechnen({ laenge: s.zahl('laenge'), lEinheit: w.lEinheit, gewicht: s.zahl('gewicht'), gEinheit: w.gEinheit });
+        if (!e) return '';
+        return '<div class="gross">' + meterText(e.m100) + '</div><div class="mittel">auf 100 g</div>' +
+          '<div class="gross">' + meterText(e.m50) + '</div><div class="mittel">auf 50 g</div>' +
+          '<div class="klein">' + z(e.yd100, 0) + ' Yards auf 100 g · ' + z(e.ydJeUnze, 1) + ' Yards auf 1 Unze</div>' +
+          staerkeZeile(e.mJeG);
+      }));
+      m.appendChild(el('p', { klasse: 'hinweis', text: '1 Yard = 0,9144 m · 1 Unze = 28,35 g' }));
+    }
+  };
+
+  // F13
+  RECHNER['garn-ersetzen'] = {
+    titel: 'Garn ersetzen',
+    text: 'Wie viele Knäuel von deinem Garn brauchst du?',
+    bauen: function (s, m) {
+      function wort(k) { return s.w[k] === 'yd' ? 'Yards' : 'Meter'; }
+      function inMeter(v, k) { return v > 0 ? (s.w[k] === 'yd' ? R.yardsInMeter(v) : v) : null; }
+      m.appendChild(karte('Garn der Anleitung', null, [
+        s.wahl('art', [['knaeuel', 'Knäuel'], ['gesamt', 'Gesamtlänge']], 'knaeuel'),
+        s.wahl('aEinheit', [['m', 'Meter'], ['yd', 'Yards']], 'm'),
+        s.wenn(el('div', null, [
+          s.paar(
+            s.feld('aKnaeuel', 'Zahl der Knäuel'),
+            s.bezeichnung(s.feld('aLaenge', 'Meter je Knäuel'), function () { return wort('aEinheit') + ' je Knäuel'; })
+          ),
+          s.feld('aGewicht', 'Gramm je Knäuel (wahlweise)')
+        ]), function (w) { return w.art !== 'gesamt'; }),
+        s.wenn(s.bezeichnung(s.feld('aGesamt', 'Meter insgesamt'), function () { return wort('aEinheit') + ' insgesamt'; }),
+          function (w) { return w.art === 'gesamt'; })
+      ]));
+      m.appendChild(karte('Dein Garn', null, [
+        s.wahl('eEinheit', [['m', 'Meter'], ['yd', 'Yards']], 'm'),
+        s.paar(
+          s.bezeichnung(s.feld('eLaenge', 'Meter je Knäuel'), function () { return wort('eEinheit') + ' je Knäuel'; }),
+          s.feld('eGewicht', 'Gramm je Knäuel')
+        )
+      ]));
+      m.appendChild(s.ergebnis(function (w) {
+        var gesamt = w.art === 'gesamt';
+        var e = R.garnErsetzen({
+          gesamtMeter: gesamt ? inMeter(s.zahl('aGesamt'), 'aEinheit') : null,
+          knaeuel: gesamt ? null : s.zahl('aKnaeuel'),
+          meterJeKnaeuel: gesamt ? null : inMeter(s.zahl('aLaenge'), 'aEinheit'),
+          gewichtJeKnaeuel: gesamt ? null : s.zahl('aGewicht'),
+          ersatzMeter: inMeter(s.zahl('eLaenge'), 'eEinheit'),
+          ersatzGewicht: s.zahl('eGewicht')
+        });
+        if (!e) return '';
+        var h = '<div class="gross">' + e.knaeuel + ' Knäuel</div><div class="mittel">von deinem Garn</div>' +
+          '<div class="klein">' + gerundetText(e.roh, e.knaeuel, 'aufgerundet, damit es reicht') + '</div>' +
+          '<div class="klein">Die Anleitung braucht ' + meterText(e.gesamtMeter) + '. ' + e.knaeuel + ' Knäuel ' +
+          (e.knaeuel === 1 ? 'hat ' : 'haben ') + meterText(e.meter) +
+          (e.gramm !== null ? ' und ' + (e.knaeuel === 1 ? 'wiegt ' : 'wiegen ') + grammText(e.gramm) : '') + '.</div>';
+        if (e.unterschiedProzent !== null) {
+          var u = R.glaetten(e.unterschiedProzent);
+          h += '<div class="block"><div class="mittel">Lauflänge auf 100 g</div>' +
+            '<div class="klein">Anleitung ' + meterText(e.l100Anleitung) + ' · dein Garn ' + meterText(e.l100Ersatz) + '</div>';
+          if (u === 0) h += '<div class="klein">Die Lauflängen sind gleich.</div>';
+          else if (Math.abs(u) < 1) h += '<div class="klein">Die Lauflängen sind fast gleich (Unterschied unter 1 %).</div>';
+          else {
+            h += '<div class="klein">Dein Garn hat ' + Math.round(Math.abs(u)) + ' % ' + (u < 0 ? 'weniger' : 'mehr') +
+              ' Lauflänge und ist damit meist ' + (u < 0 ? 'dicker' : 'dünner') + '. Strick vorher eine Maschenprobe.</div>';
+          }
+          h += '</div>';
+        }
+        return h;
+      }));
+    }
+  };
+
+  // F14
+  RECHNER['zwei-faeden'] = {
+    titel: 'Fäden zusammen verstricken',
+    text: 'Lauflänge von zwei oder drei Fäden zusammen',
+    bauen: function (s, m) {
+      m.appendChild(karte('Faden 1', 'Lauflänge laut Banderole', [s.lauf('a')]));
+      m.appendChild(karte('Faden 2', null, [s.lauf('b')]));
+      m.appendChild(s.ergebnis(function () {
+        var l = R.faedenZusammen([s.mJeG('a'), s.mJeG('b'), s.mJeG('c')]);
+        if (!l) return '';
+        return '<div class="gross">' + meterText(l * 100) + '</div><div class="mittel">auf 100 g, wenn du die Fäden zusammen verstrickst</div>' +
+          '<div class="klein">' + meterText(l * 50) + ' auf 50 g</div>';
+      }));
+      m.appendChild(karte('Faden 3 (wahlweise)', null, [s.lauf('c')]));
+    }
+  };
+
+  // F15
+  RECHNER['rest'] = {
+    titel: 'Reicht der Rest?',
+    text: 'Meter im Restknäuel und Reihen, die noch gehen',
+    bauen: function (s, m) {
+      m.appendChild(karte('Wie viele Meter sind noch da?', null, [
+        s.feld('rest', 'Gewicht des Rests in Gramm'),
+        el('span', { klasse: 'bez', text: 'Lauflänge laut Banderole' }),
+        s.lauf('l'),
+        s.anzeige(function () {
+          var e = R.restMeter(s.zahl('rest'), s.mJeG('l'));
+          if (e === null) return '';
+          return '<div class="gross">' + meterText(e) + '</div><div class="klein">sind noch im Knäuel</div>';
+        })
+      ]));
+      m.appendChild(karte('Für wie viele Reihen reicht es?', 'Wieg das Knäuel, strick ein paar Reihen oder Runden und wieg es noch einmal.', [
+        s.paar(s.feld('vorher', 'Gramm vorher'), s.feld('nachher', 'Gramm nachher')),
+        s.feld('reihen', 'Reihen oder Runden dazwischen', { ganz: true }),
+        s.anzeige(function () {
+          var e = R.reihenAusRest({ vorher: s.zahl('vorher'), nachher: s.zahl('nachher'), reihen: s.ganz('reihen') });
+          if (!e) return '';
+          if (e.fehler) return warnung('Nach dem Stricken muss das Knäuel leichter sein als vorher.');
+          var mJeG = s.mJeG('l');
+          return '<div class="gross">' + reihen(e.reihen) + '</div><div class="mittel">' +
+            (e.reihen === 1 ? 'oder Runde geht' : 'oder Runden gehen') + ' mit diesem Knäuel noch</div>' +
+            '<div class="klein">Eine Reihe braucht ' + z(e.jeReihe, 2) + ' g' +
+            (mJeG ? ', das sind ' + meterText(e.jeReihe * mJeG) : '') + '. ' + gerundetText(e.roh, e.reihen, 'abgerundet') + '</div>';
+        })
+      ]));
+      m.appendChild(el('p', { klasse: 'hinweis', text: 'Je mehr Reihen du zwischen dem Wiegen strickst, desto genauer wird es: Eine Küchenwaage zeigt nur ganze Gramm.' }));
+    }
+  };
+
+  // F16
+  RECHNER['garnbedarf'] = {
+    titel: 'Garnbedarf für eine Fläche',
+    text: 'Aus einem gewogenen Probestück hochrechnen',
+    bauen: function (s, m) {
+      m.appendChild(karte('Dein Probestück', 'im selben Muster und mit derselben Nadel gestrickt', [
+        s.feld('pGewicht', 'Gewicht in Gramm'),
+        s.paar(s.feld('pBreite', 'Breite in cm'), s.feld('pHoehe', 'Höhe in cm'))
+      ]));
+      m.appendChild(karte('Das geplante Stück', 'ein Rechteck, zum Beispiel ein Schal oder eine Decke', [
+        s.paar(s.feld('breite', 'Breite in cm'), s.feld('laenge', 'Länge in cm'))
+      ]));
+      m.appendChild(s.ergebnis(function () {
+        var e = R.garnbedarfFlaeche({
+          probeGewicht: s.zahl('pGewicht'), probeBreite: s.zahl('pBreite'), probeHoehe: s.zahl('pHoehe'),
+          breite: s.zahl('breite'), laenge: s.zahl('laenge'),
+          mJeG: s.mJeG('l'), gewichtJeKnaeuel: s.zahl('knaeuel')
+        });
+        if (!e) return '';
+        var h = '<div class="gross">' + grammText(e.gramm) + '</div><div class="mittel">Garn brauchst du dafür</div>';
+        if (e.meter !== null) h += '<div class="mittel">Das sind ' + meterText(e.meter) + '.</div>';
+        if (e.knaeuel !== null) {
+          h += '<div class="gross">' + e.knaeuel + ' Knäuel</div>' +
+            '<div class="klein">' + gerundetText(e.knaeuelRoh, e.knaeuel, 'aufgerundet') + '</div>';
+        }
+        return h;
+      }));
+      m.appendChild(karte('Dein Garn (wahlweise)', 'für die Meter und die Zahl der Knäuel', [
+        el('span', { klasse: 'bez', text: 'Lauflänge laut Banderole' }),
+        s.lauf('l'),
+        s.feld('knaeuel', 'Gramm je Knäuel')
+      ]));
+      m.appendChild(el('p', { klasse: 'hinweis', text: 'Je größer das Probestück, desto genauer wird es: Eine Küchenwaage zeigt nur ganze Gramm.' }));
+    }
+  };
+
+  // F19
+  RECHNER['begriffe'] = {
+    titel: 'Strickbegriffe Englisch',
+    text: 'Abkürzungen wie k2tog, ssk und yo auf Deutsch',
+    bauen: function (s, m) {
+      m.appendChild(karte(null, null, [
+        s.feld('suche', 'Suchen, zum Beispiel k2tog oder Umschlag', { text: true, klein: true })
+      ]));
+      function eintrag(b) {
+        return '<li>' + (b.abk
+          ? '<b>' + esc(b.abk) + '</b> <span class="englisch">' + esc(b.en) + '</span>'
+          : '<b>' + esc(b.en) + '</b>') +
+          '<div class="deutsch">' + esc(b.de) + '</div>' +
+          (b.zusatz ? '<div class="klein">' + esc(b.zusatz) + '</div>' : '') + '</li>';
+      }
+      m.appendChild(s.anzeige(function (w) {
+        var liste = T.begriffeSuchen(w.suche);
+        if (!liste.length) return '<section class="karte">' + leer('Dazu steht nichts in der Liste.') + '</section>';
+        if ((w.suche || '').trim() !== '') {
+          return '<section class="karte"><ul class="begriffe">' + liste.map(eintrag).join('') + '</ul></section>';
+        }
+        return T.GRUPPEN.map(function (g, i) {
+          return '<section class="karte"><h2>' + esc(g) + '</h2><ul class="begriffe">' +
+            liste.filter(function (b) { return b.gruppe === i; }).map(eintrag).join('') + '</ul></section>';
+        }).join('');
+      }));
+      m.appendChild(el('p', { klasse: 'hinweis', text: 'Manche Anleitungen benutzen ein anderes Wort für dasselbe. Wo die Liste eines kennt, steht es unter „Auch“.' }));
+    }
+  };
+
   var GRUPPEN = [
     { titel: 'Maschenprobe', rechner: ['probe-messen', 'probe-zoll'] },
     { titel: 'Mit der Maschenprobe rechnen', rechner: ['mass-in-maschen', 'maschen-in-mass', 'anleitung', 'groesse'] },
     { titel: 'Zunehmen und Abnehmen', rechner: ['in-reihe', 'ueber-laenge'] },
+    { titel: 'Nadeln', rechner: ['nadeln', 'rundnadeln'] },
+    { titel: 'Garn', rechner: ['garnstaerke', 'lauflaenge', 'garn-ersetzen', 'zwei-faeden', 'rest', 'garnbedarf'] },
+    { titel: 'Englische Anleitungen', rechner: ['begriffe'] },
     { titel: 'Umrechnen', rechner: ['laenge', 'garn'] }
   ];
 

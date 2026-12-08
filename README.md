@@ -14,6 +14,7 @@ Adresse: https://alik140594.github.io/strick-app/
 | `index.html` | Seite der App |
 | `stil.css` | Aussehen |
 | `rechnen.js` | alle Rechenfunktionen, ohne Oberfläche |
+| `tabellen.js` | Tabellen mit Quellenangabe und Suche: Nadelstärken, Rundnadel-Längen, Garnstärken, englische Strickbegriffe |
 | `speicher.js` | Speicherformat mit Versionsnummer |
 | `app.js` | Oberfläche; enthält die Fassungsnummer `FASSUNG` |
 | `sw.js` | Offline-Datei; enthält dieselbe `FASSUNG` und die Liste aller Dateien |

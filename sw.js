@@ -5,13 +5,14 @@
  * wie in app.js) und neue Dateien in DATEIEN eintragen; das Testskript
  * prueft beides.
  */
-var FASSUNG = '1.0';
+var FASSUNG = '1.1';
 var ABLAGE = 'strick-app-' + FASSUNG;
 var DATEIEN = [
   './',
   'index.html',
   'stil.css',
   'rechnen.js',
+  'tabellen.js',
   'speicher.js',
   'app.js',
   'manifest.webmanifest',

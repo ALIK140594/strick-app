@@ -200,6 +200,30 @@ button { touch-action: manipulation; cursor: pointer; }
 .zeile-ergebnis { margin: -4px 0 12px; font-size: 18px; }
 .zeile-ergebnis b { font-size: 22px; }
 
+.mittel + .gross { margin-top: 12px; }
+.oder { margin: 12px 0 6px; padding-top: 12px; border-top: 1px solid var(--linie); }
+
+/* Tabellen und Listen */
+.karte > div > h2 { font-size: 18px; margin: 0 0 10px; }
+.tabelle { width: 100%; border-collapse: collapse; font-size: 20px; }
+.tabelle th { text-align: left; font-size: 15px; font-weight: 600; color: var(--leise); padding: 4px 8px 6px; border-bottom: 1.5px solid var(--linie); }
+.tabelle td { padding: 9px 8px; border-bottom: 1px solid var(--linie); vertical-align: top; }
+.tabelle tr:last-child td { border-bottom: 0; }
+.tabelle tr.treffer td { background: var(--akzent-hell); font-weight: 700; }
+.tabelle.lang td:nth-child(3) { font-size: 16px; color: var(--leise); }
+.klasse { padding: 10px 8px; border-bottom: 1px solid var(--linie); border-radius: 10px; }
+.klasse.treffer { background: var(--akzent-hell); }
+.klasse-kopf { font-size: 20px; }
+.begriffe { list-style: none; margin: 0; padding: 0; }
+.begriffe li { padding: 10px 0; border-bottom: 1px solid var(--linie); }
+.begriffe li:last-child { border-bottom: 0; padding-bottom: 0; }
+.begriffe li:first-child { padding-top: 0; }
+.begriffe b { font-size: 21px; }
+.begriffe .englisch { color: var(--leise); font-size: 16px; margin-left: 4px; }
+.begriffe .deutsch { font-size: 19px; margin-top: 2px; }
+.karte > .bez, .karte span.bez { display: block; font-size: 16px; color: var(--leise); margin-bottom: 4px; }
+p.klein { margin: 8px 0 0; }
+
 .knopf {
   display: block;
   width: 100%;
